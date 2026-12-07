@@ -2,7 +2,7 @@
 
 Sistema de puntuación en vivo para competencias de danza. Una computadora (la **mesa organizadora**) corre un servidor; cada **juez** califica desde su tablet por Wi-Fi local; el público ve el ranking en una **proyección**. No depende de Internet ni de servicios externos: un solo ejecutable, una base SQLite y una carpeta.
 
-[![CI](https://github.com/aguszim/danzapp/actions/workflows/ci.yml/badge.svg)](https://github.com/aguszim/danzapp/actions/workflows/ci.yml)
+[![CI](https://github.com/aguszinx/danzapp/actions/workflows/ci.yml/badge.svg)](https://github.com/aguszinx/danzapp/actions/workflows/ci.yml)
 
 | Mesa organizadora | Planilla del juez (tablet) | Ranking en vivo |
 |---|---|---|
