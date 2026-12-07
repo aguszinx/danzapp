@@ -21,7 +21,7 @@ import {
   rankingPublico,
   rutinaCompleta,
 } from "./puntajes.js";
-import { contenidoProyeccion, documentoProyeccion } from "./proyeccion.js";
+import { CANAL_PROYECCION, contenidoProyeccion, ESTILOS_PROYECCION } from "./proyeccion.js";
 import { useSincronizacion } from "./hooks/useSincronizacion.js";
 import { useGrabacion } from "./hooks/useGrabacion.js";
 import { useArrastreRutinas } from "./hooks/useArrastreRutinas.js";
@@ -150,8 +150,6 @@ export default function App() {
   const [aireBannerUrl, setAireBannerUrl] = useState(() => recordado("aireBannerUrl", ""));
   const [aireEnviado, setAireEnviado] = useState(() => recordado("aireEnviado", false));
   const [aireCategoria, setAireCategoria] = useState(() => recordado("aireCategoria", ""));
-  const ventanaProyeccionRef = useRef(null);
-  const contenidoAireRef = useRef("");
 
   // --- Organizador ---
   const [rutinaDetalleId, setRutinaDetalleId] = useState(null);
@@ -474,18 +472,12 @@ export default function App() {
   ]);
 
   // --- Ventana de proyección pública ---
-  /** Abre la ventana de proyección o, con `soloRefrescar`, actualiza la que ya está abierta. */
-  const actualizarProyeccion = (soloRefrescar = false) => {
-    let ventana = ventanaProyeccionRef.current;
-    if (!ventana || ventana.closed) {
-      if (soloRefrescar) return;
-      ventana = window.open("", "danzapp_proyeccion");
-      if (ventana) ventanaProyeccionRef.current = ventana;
-    }
-    if (!ventana) {
-      mostrarAviso("Permitir popups para abrir la proyección");
-      return;
-    }
+  // La ventana es una página propia (/proyeccion.html): al cargarse o refrescarse pide lo que está al aire
+  // y la mesa se lo manda por un canal del navegador, aunque la mesa también se haya recargado.
+  const canalProyeccionRef = useRef(null);
+  const emitirProyeccionRef = useRef(() => {});
+  emitirProyeccionRef.current = () => {
+    if (codigoJuez || !datosListos || !canalProyeccionRef.current) return;
     const contenido = contenidoProyeccion({
       evento,
       aire: {
@@ -505,28 +497,40 @@ export default function App() {
       criterios,
       descartarExtremos,
     });
-    try {
-      if (soloRefrescar && ventana.document.body) {
-        ventana.document.title = `Proyección en vivo — ${evento.name}`;
-        // Sin cambios no se redibuja: un ranking con varias páginas volvería siempre a la primera.
-        if (contenidoAireRef.current !== contenido)
-          ventana.document.body.innerHTML = `<div class="wrap">${contenido}</div>`;
-        contenidoAireRef.current = contenido;
-      } else {
-        ventana.document.open();
-        ventana.document.write(documentoProyeccion(evento.name, contenido, reglasDeFuentes()));
-        ventana.document.close();
-        contenidoAireRef.current = contenido;
-        ventana.focus();
-        mostrarAviso("Proyección abierta en pestaña nueva");
-      }
-    } catch {
-      mostrarAviso("Permitir popups para abrir la proyección");
-    }
+    canalProyeccionRef.current.postMessage({
+      tipo: "aire",
+      titulo: `Proyección en vivo — ${evento.name}`,
+      estilos: reglasDeFuentes() + ESTILOS_PROYECCION,
+      contenido,
+    });
   };
   useEffect(() => {
-    if (ventanaProyeccionRef.current && !ventanaProyeccionRef.current.closed) actualizarProyeccion(true);
+    if (codigoJuez || typeof BroadcastChannel === "undefined") return;
+    const canal = new BroadcastChannel(CANAL_PROYECCION);
+    canal.onmessage = (mensaje) => {
+      if (mensaje.data?.tipo === "pedir") emitirProyeccionRef.current();
+    };
+    canalProyeccionRef.current = canal;
+    return () => {
+      canal.close();
+      canalProyeccionRef.current = null;
+    };
+  }, []);
+  /** Abre (o trae al frente) la ventana de proyección y le manda lo que está al aire. */
+  const actualizarProyeccion = () => {
+    const ventana = window.open("/proyeccion.html", "danzapp_proyeccion");
+    if (!ventana) {
+      mostrarAviso("Permitir popups para abrir la proyección");
+      return;
+    }
+    ventana.focus();
+    emitirProyeccionRef.current();
+    mostrarAviso("Proyección abierta en pestaña nueva");
+  };
+  useEffect(() => {
+    emitirProyeccionRef.current();
   }, [
+    datosListos,
     evento,
     rutinas,
     puntajes,

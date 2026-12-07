@@ -6,7 +6,6 @@ import { pesoPorcentual } from "../puntajes.js";
 export default function ConfiguracionVivo() {
   const {
     actualizarProyeccion,
-    aireEnviado,
     categoriaValida,
     categoriasRanking,
     criterios,
@@ -299,12 +298,17 @@ export default function ConfiguracionVivo() {
               </button>
             </div>
           </div>
+          <p className="mt-3 text-[12px] text-tinta">
+            <b className="text-oro">Tamaño recomendado: 1920 × 1080 píxeles (horizontal, 16:9)</b> en JPG o
+            PNG, para que se vea nítido y llene la pantalla. Cualquier otra imagen se muestra completa, sin
+            estirarse; si es más chica puede verse borrosa.
+          </p>
           {vivoBannerUrl && (
             <div className="mt-3 flex items-center gap-3">
               <img
                 src={vivoBannerUrl}
                 alt="Vista previa del banner del evento"
-                className="h-[54px] w-[96px] rounded-[10px] border border-[var(--line)] object-cover"
+                className="h-[54px] w-[96px] rounded-[10px] border border-[var(--line)] object-contain"
               />
               <span className="text-[12px] font-bold text-tinta">
                 Banner listo para previsualizar · todavía no está al aire
@@ -341,12 +345,6 @@ export default function ConfiguracionVivo() {
               " de la previsualización a Proyección en vivo. Proyección seguirá mostrando lo último enviado hasta entonces."
             }
           </p>
-          {aireEnviado && (
-            <p className="mt-1 text-center text-[12px] text-tenue">
-              Si recargaste esta página y la ventana de proyección quedó abierta, tocá «Ver Proyección en
-              vivo» para volver a conectarla.
-            </p>
-          )}
         </div>
       </div>
       <div className="relative min-h-[520px] p-6 sm:p-8 overflow-hidden">

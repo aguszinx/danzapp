@@ -2,7 +2,18 @@
 import { useApp } from "../contexto.js";
 export default function BannerEvento({ url }) {
   const { evento } = useApp();
-  if (url) return <img src={url} alt="Banner del evento" className="h-full w-full object-cover" />;
+  // La imagen se ve completa, sin recortes; las franjas que sobran se rellenan con ella misma desenfocada.
+  if (url)
+    return (
+      <div className="relative h-full min-h-[inherit] w-full overflow-hidden">
+        <img
+          src={url}
+          alt=""
+          className="absolute inset-0 h-full w-full scale-110 object-cover blur-2xl brightness-50"
+        />
+        <img src={url} alt="Banner del evento" className="absolute inset-0 h-full w-full object-contain" />
+      </div>
+    );
   return (
     <div className="flex h-full w-full flex-col items-center justify-center bg-fondo px-6 text-center">
       <p className="text-[12px] font-extrabold uppercase tracking-[0.16em] text-oro">

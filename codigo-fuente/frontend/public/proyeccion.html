@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Proyección en vivo</title>
+    <style>
+      body { margin: 0; background: #080705; color: #ddd2b8; font-family: ui-sans-serif, system-ui, sans-serif; }
+      #espera { padding: 32px; text-align: center; }
+    </style>
+    <style id="estilos"></style>
+  </head>
+  <body>
+    <div class="wrap" id="aire">
+      <p id="espera">Esperando a la mesa… Dejá abierta la pestaña de DanzApp en este mismo navegador.</p>
+    </div>
+    <script>
+      let actual = "";
+      const canal = new BroadcastChannel("danzapp_proyeccion");
+      canal.onmessage = ({ data }) => {
+        if (data?.tipo !== "aire") return;
+        document.title = data.titulo;
+        const estilos = document.getElementById("estilos");
+        if (estilos.textContent !== data.estilos) estilos.textContent = data.estilos;
+        // Sin cambios no se redibuja: un ranking con varias páginas volvería siempre a la primera.
+        if (actual === data.contenido) return;
+        actual = data.contenido;
+        document.getElementById("aire").innerHTML = actual;
+      };
+      canal.postMessage({ tipo: "pedir" });
+    </script>
+  </body>
+</html>

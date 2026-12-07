@@ -1,160 +1,106 @@
-# Sistema de Puntuación de Danza (DanzApp) — Blueprint de Arquitectura
+# DanzApp
 
-## System Overview
+Sistema de puntuación en vivo para competencias de danza. Una computadora (la **mesa organizadora**) corre un servidor; cada **juez** califica desde su tablet por Wi-Fi local; el público ve el ranking en una **proyección**. No depende de Internet ni de servicios externos: un solo ejecutable, una base SQLite y una carpeta.
 
-Este proyecto contiene una maqueta frontend empaquetada en `maqueta.html`. El sistema previsto deberá operar desde una computadora servidora en una red local sin Internet; la maqueta actual todavía no implementa ese servidor.
+[![CI](https://github.com/aguszim/danzapp/actions/workflows/ci.yml/badge.svg)](https://github.com/aguszim/danzapp/actions/workflows/ci.yml)
 
-La aplicación coordina tres roles simultáneos en el evento presencial:
-1. **Servidor / Mesa de Control (Admin y Organizador):** Administra participantes, categorías, criterios de evaluación, jueces, y monitorea el avance del certamen.
-2. **Terminales de Jueces (Tablets / Laptops):** Interfaces de puntuación ciega con captura de audio para devoluciones habladas.
-3. **Pantalla Pública (Proyector):** Visualización en pantalla gigante de resultados, banners de tiempos muertos, ranking y podio.
+| Mesa organizadora | Planilla del juez (tablet) | Ranking en vivo |
+|---|---|---|
+| ![Configuración](docs/capturas/01-configuracion.jpg) | ![Planilla del juez](docs/capturas/03-planilla-juez-tablet.jpg) | ![Organizador](docs/capturas/05-organizador-ranking.jpg) |
 
----
+## El problema
 
-## Qué hace cada parte (Módulos y Vistas)
+En una competencia los jueces anotan en papel, alguien transcribe a una planilla y recién después se conocen los resultados. Eso es lento, propenso a errores y no deja auditar quién puso qué nota. Además, en los teatros el Wi-Fi es malo o no hay Internet, así que una solución en la nube no sirve.
 
-La interfaz se estructura a través de una barra de navegación superior con 6 vistas principales, además de un panel auxiliar de desarrollo:
+## La solución
 
-### 1. Configuración / Admin (`n === "admin"`)
-- **Datos generales del evento:** Edición de sede y fecha del certamen (`t.venue`, `t.date`).
-- **Gestor de Categorías (`g`):** Organización en 3 dimensiones configurables:
-  - **Edad:** Segmentación etaria (ej. Infantil, Juvenil, Adulto).
-  - **Estilo:** Géneros dancísticos (ej. Urbano, Contemporáneo, Clásico, Folklore).
-  - **Modalidad:** Formatos escénicos (ej. Solo, Dúo, Grupo).
-  - Permite habilitar/deshabilitar grupos, renombrar ítems, agregar nuevas opciones y eliminar existentes con confirmación modal.
-- **Gestor de Jueces (`O`):**
-  - Alta y baja de hasta 6 jueces concurrentes.
-  - Generación de código de acceso (`code`) y visualización/copia de URL local para tablets (`http://192.168.1.10:3000/juez/<code>`).
-  - Contador de rutinas calificadas por cada juez en la sesión.
-- **Criterios de Puntuación (`T`):**
-  - Tabla de criterios (ej. Técnica, Performance, Coreografía, Presentación).
-  - Configuración de puntaje mínimo, máximo, multiplicador de peso (`weight`) y soporte de decimales (`decimals`).
-  - Toggle global para **descartar la nota más alta y la más baja** (`H`) cuando hay 3 o más jueces.
+- **Todo en red local.** La mesa es el servidor; las tablets abren un enlace (o un QR) por juez. Sin cuentas, sin nube.
+- **Puntuación ciega.** Cada juez ve solo su planilla. El servidor valida rango, decimales y si la categoría está cerrada.
+- **Tolerante a fallas de red.** Si se corta el Wi-Fi, la tablet guarda las notas en el dispositivo y las reenvía sola al volver.
+- **Ranking al instante.** Total ponderado por criterio, descarte de nota máxima/mínima, empates y desempate técnico, por categoría.
+- **Devoluciones por voz.** El juez graba un audio por rutina; se sube en fragmentos de 5 s y la mesa los exporta en MP3 (ZIP por academia).
+- **Operación real de evento.** Rutina «en escena» enviada a las tablets, carga de notas desde la mesa si una tablet falla, resolución de notas en conflicto, importación de participantes desde Excel, exportación de resultados y diagnóstico («Verificar todo»).
 
-### 2. Rutinas (`n === "rutinas"`)
-- **Carga de Participantes:** Formulario para registrar competidor, coreografía, academia, y seleccionar edad, estilo y modalidad.
-- **Detección de Duplicados:** Alerta inmediata cuando un participante ya está cargado con la misma coreografía (`Qy`).
-- **Tabla de Orden de Salida:**
-  - Reordenamiento visual mediante **Drag & Drop** táctil/ratón (`PointerEvents` con `requestAnimationFrame`), botones de subida/bajada secuencial, o entrada numérica directa.
-  - Filtros combinados por estado (Todas / Completas / Incompletas), edad, estilo y modalidad.
-  - Selector de vista agrupada por Estilo o Modalidad sin alterar los números de orden de presentación oficial.
-  - Edición en ventana modal de cualquier rutina registrada.
+## Cómo funciona
 
-### 3. Vista Juez (`n === "juez"`)
-- **Puntuación Ciega:** Planilla de evaluación individual donde cada juez califica sin ver los puntajes de los demás.
-- **Selector de Juez Activo:** Permite cambiar el juez simulado en pantalla para pruebas locales.
-- **Simulador de Vista Móvil / Tablet:** Enmarca la pantalla en un viewport restringido representativo de un dispositivo táctil de 440px.
-- **Navegación entre Rutinas:** Botones "Anterior" y "Siguiente" con barra de progreso porcentual.
-- **Buscador de Emergencia / Rutinas fuera de orden:** Permite puntuar a un participante que salió antes o después de lo programado, marcando el registro con la etiqueta `FUERA DE ORDEN` (`outOfOrder: true`).
-- **Sliders y Campos Numéricos:** Controles sincronizados por criterio con rangos y pasos configurados en Admin.
-- **Devolución por Voz:**
-  - Grabador de audio basado en `navigator.mediaDevices.getUserMedia` y `MediaRecorder`.
-  - Visualizador de ondas en tiempo real mediante `AudioContext` y `AnalyserNode`.
-  - Controles de Iniciar, Pausar / Cortar, Reanudar y Detener.
-  - Reproductor de audio integrado para escuchar la grabación antes de enviarla.
-  - Advertencia modal antes de enviar si no se adjuntó mensaje de voz.
-
-### 4. Configuración del Vivo (`n === "vivo"`)
-- **Previsualización Segura (Off-Air):** Espacio donde el operador prepara lo que saldrá al proyector sin impactar la transmisión actual.
-- **Modos de Proyección:**
-  - *Manual:* Selección puntual de rutina.
-  - *Automático post-devolución:* Pantalla de espera interactiva hasta la publicación oficial.
-  - *Ganadores:* Visualización de podio o clasificación.
-- **Controles de Contenido ("Qué mostrar"):**
-  - Última rutina calificada, Ranking general de la categoría, o Podio (1º, 2º y 3º puesto).
-  - Casillas de verificación para exhibir u ocultar desglose de criterios, total ponderado, puesto y nombres de jueces.
-- **Gestión de Banner:** Carga de imagen local para momentos de pausa/tiempos muertos.
-- **Botón "Enviar a Proyección en vivo":** Copia el estado de previsualización al canal público en vivo.
-- **Botón "Ver Proyección en vivo":** Lanza la ventana emergente independiente que emula el monitor del proyector.
-
-### 5. Proyección en vivo (`n === "proyeccion"`)
-- Vista interna de monitoreo que refleja exactamente lo que se está emitiendo por el proyector.
-- Permite al operador confirmar visualmente la transmisión sin moverse de la pestaña de control.
-
-### 6. Mesa de Control / Organizador (`n === "org"`)
-- **Monitor Global:** Detección de saltos en el orden programado y estado de avance de planillas.
-- **Líderes en Tiempo Real:** Podio dinámico con medallas de oro, plata y bronce según los filtros vigentes.
-- **Tabla Detallada con Progreso:** Barras de porcentaje de jueces que ya enviaron su planilla por rutina.
-- **Matriz de Jueces por Rutina:** Desglose completo juez por juez y criterio por criterio con comentarios y estado.
-- **Cierre / Reapertura de Categoría:** Bloqueo de calificaciones por categoría dancística.
-- **Exportación:** Descarga simulada de la base de datos en formato JSON (`competencia.db.json`).
-
-### 7. Menú Desarrollador (Acceso restringido)
-- Acceso protegido por usuario y contraseña. En la versión actual se configuran en `desarrollador.json`, fuera del repositorio (ver `codigo-fuente/README.md`).
-- Configuración de marca: reemplazo de logo, personalización de tipografías (`Fraunces`, `Manrope`, `Georgia`, `Arial`) y edición en dos partes del nombre de la competencia.
-
----
-
-## Cómo está armado el flujo de puntaje
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Admin as Administrador / Operador
-    actor Juez as Tablet Juez (LAN)
-    actor Publico as Proyector Sala
-    participant Estado as Estado React (sc)
-    
-    Admin->>Estado: Define categorías, criterios (pesos) y jueces
-    Admin->>Estado: Registra y ordena rutinas (orden 1..N)
-    Note over Juez: Accede vía http://<IP>:3000/juez/<code>
-    Juez->>Estado: Selecciona rutina (en orden o búsqueda)
-    Juez->>Estado: Ajusta sliders de notas por criterio
-    opt Devolución de audio
-        Juez->>Juez: Graba mensaje de voz (WebAudio / MediaRecorder)
-    end
-    Juez->>Estado: Envía puntaje + audio (ap())
-    Estado->>Estado: Calcula promedio con o sin descarte (ku())
-    Estado->>Estado: Multiplica promedio × peso y actualiza ranking (Bn)
-    Admin->>Estado: Previsualiza en "Configuración del Vivo"
-    Admin->>Estado: Pulsa "Enviar a Proyección en vivo" (Ry())
-    Estado->>Publico: Proyector actualiza pantalla (Rutina, Podio o Ranking)
-    Admin->>Estado: Cierra la categoría evaluada en "Organizador"
+```
+ Tablet juez 1 ─┐      HTTP :3000 / HTTPS :3443        ┌─ Proyección pública
+ Tablet juez 2 ─┼──────────►  Servidor Go  ◄────────────┤
+ Tablet juez N ─┘          (un solo binario)            └─ Mesa organizadora
+                                  │
+                         SQLite (danzapp.db) + audios/
 ```
 
-### Reglas actuales de cálculo de la maqueta (`ku`):
+- **Backend: Go** (`net/http` de la librería estándar) + **SQLite** vía `modernc.org/sqlite`, que es Go puro: compila para Windows y Linux sin CGO y sin instalar nada. La página web va **embebida en el ejecutable** (`go:embed`).
+- **Frontend: React 18 + Vite + Tailwind.** Lee el estado cada 2 s; cada cambio de la mesa se guarda con `PUT /api/state`.
+- **Concurrencia sin pisar notas.** El estado tiene versión. Si un juez envió una nota mientras la mesa editaba, el servidor responde `409` y el cliente fusiona los cambios (`sincronizacion.js`) en vez de sobrescribir.
+- **Seguridad pensada para una LAN.** La mesa solo se administra desde `127.0.0.1`; desde otro equipo exige PIN y **solo por HTTPS**, con freno contra fuerza bruta. Cada juez accede con un código aleatorio propio. La app genera su propia CA y firma certificados **solo para IPs privadas** (necesario para que el navegador permita el micrófono). El menú de desarrollador usa un archivo local con la clave hasheada; nada sensible está en el código.
 
-Estas reglas describen el prototipo actual. La regla acordada para el sistema futuro aplica el descarte desde cuatro notas recibidas, como se detalla en `concepts_brief.md`; la maqueta todavía no incorpora ese cambio.
-1. **Por cada criterio (`T`):** Se reúnen las notas numéricas emitidas por los jueces activos.
-2. **Descarte facultativo (`H`):** Si está activo y hay $\ge 3$ notas para ese criterio, se descartan la nota mínima y la nota máxima antes del promedio.
-3. **Ponderación:** Se calcula el promedio del criterio y se multiplica por su peso (`weight`).
-4. **Total acumulado:** Corresponde a la suma de los valores ponderados de todos los criterios.
-5. **Ranking (`Bn`):** Ordenamiento descendente por total ponderado para determinar los puestos (1º, 2º, 3º, etc.).
+## Estructura del repositorio
 
----
+```
+.
+├── README.md              Este archivo
+├── LEEME.txt              Guía para quien opera el evento (va junto al ejecutable)
+├── docs/capturas/         Capturas de la app funcionando
+└── codigo-fuente/
+    ├── *.go               Servidor, base, HTTPS, audio, acceso, conflictos, diagnóstico (+ *_test.go)
+    ├── paginas/           Asistente de certificado (/instalar) y prueba de micrófono
+    ├── web/               Frontend compilado que se embebe en el binario
+    ├── frontend/          Código React (src/, pruebas *.test.js)
+    └── README.md          Guía técnica detallada para desarrollar
+```
 
-## Qué está incompleto o es solo maqueta visual
+Datos de cada evento (`*.db`, `audios/`), certificados, `desarrollador.json` y ejecutables **no se versionan** (ver `.gitignore`).
 
-Al inspeccionar exhaustivamente la implementación actual, se identifican los siguientes puntos que requieren desarrollo en fases posteriores:
+## Correr el proyecto
 
-| Componente / Característica | Estado Actual en la Maqueta | Requerimiento para Producción LAN |
-| :--- | :--- | :--- |
-| **Persistencia de Datos** | En memoria RAM (React `useState`). Si se recarga la página, se pierde toda la información. | Base de datos local (SQLite o motor relacional liviano) en la máquina servidora. |
-| **Arquitectura de Red / Servidor** | Enlaces fijos hardcodeados (`http://192.168.1.10:3000/juez/code`). No hay servidor HTTP/WebSocket activo. | Servidor backend local (ej. Node.js Express, Go o Python FastAPI) que sirva las rutas reales en la IP de la máquina host. |
-| **Sincronización en Tiempo Real** | Simulada en una única instancia React monolítica que renderiza todas las pestañas juntas. | WebSockets o Server-Sent Events (SSE) para empujar notas desde tablets y actualizar proyector y mesa sin recargar. |
-| **Almacenamiento de Audio** | Blobs en memoria del navegador (`URL.createObjectURL`). | Endpoint de subida (`multipart/form-data`) que guarde los archivos `.webm` en el disco del servidor LAN. |
-| **Proyección en Pantalla Gigante** | Ventana emergente generada con `document.write` mediante el botón `Ver Proyección en vivo`. | Ruta web independiente (`/proyeccion` o `/vivo`) optimizada para pantalla completa en el monitor secundario o PC del proyector. |
-| **Datos Iniciales Hardcodeados** | Variables `ay` (3 jueces), `fy` (8 competidores) e `iy` (categorías predefinidas) listas en código. | Inicialización limpia desde base de datos, con arranque en cero para eventos nuevos. |
-| **Descarga de Respaldo** | Genera un archivo estático descargable desde memoria del navegador (`xy`). | Proceso automático de copias de seguridad incrementales en disco local. |
+Requisitos: Go 1.26+ y, solo para modificar la interfaz, Node.js 20+.
 
----
+```bash
+cd codigo-fuente
+go run .                         # abre http://127.0.0.1:3000/ (mesa) y HTTPS en :3443
+```
 
-## Invariants & Side Effects
+Compilar los ejecutables de distribución:
 
-### Invariants:
-- El número máximo de jueces concurrentes está acotado estrictamente a 6 (`O.length <= 6`).
-- Ninguna puntuación de un juez es visible para otro juez dentro de la vista `juez` (puntuación ciega preservada).
-- La vista de previsualización (`vivo`) y la transmisión en vivo (`proyeccion`) mantienen canales de estado desacoplados; nada sale al aire sin pulsar explícitamente "Enviar a Proyección en vivo".
-- El cálculo de descarte mayor y menor solo se aplica cuando el conjunto de notas válidas para el criterio es $\ge 3$.
+```bash
+cd codigo-fuente/frontend && npm ci && npm run build && cd ..
+GOOS=linux   GOARCH=amd64               go build -o ../danzapp-linux .
+GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -o ../DanzApp.exe .
+```
 
-### Side Effects:
-- `navigator.mediaDevices.getUserMedia`: Solicita acceso al hardware de micrófono en el dispositivo del cliente.
-- `window.open` / `document.write`: Genera ventanas secundarias para emular la proyección externa.
-- `document.execCommand('copy')`: Escribe las URLs de acceso en el portapapeles del sistema operativo.
-- `URL.createObjectURL` / `URL.revokeObjectURL`: Asigna y libera memoria para previsualizaciones de imágenes y audio.
+Uso en el evento: conectar la mesa y las tablets a la misma red, en *Configuración / Admin* crear los jueces y abrir en cada tablet su enlace o QR. Detalle completo en [`LEEME.txt`](LEEME.txt); guía técnica en [`codigo-fuente/README.md`](codigo-fuente/README.md).
 
----
+## Pruebas
 
-## Verification
-- Para revisar la maqueta actual: abrir `maqueta.html` en un navegador compatible. La compatibilidad específica todavía debe comprobarse en los dispositivos previstos.
-- Verificar que la navegación entre las 6 pestañas principales funcione sin excepciones de consola (`Uncaught TypeError`).
+```bash
+cd codigo-fuente && go test .                 # backend
+cd codigo-fuente/frontend && npm run verificar # ESLint + chequeo de contexto + pruebas
+```
+
+Resultado actual: **26/26 pruebas de Go y 36/36 de frontend pasan**, lint sin errores. Lo que cubren:
+
+| Área | Qué se verifica |
+|---|---|
+| Notas y persistencia | Validación de rango y decimales, categoría cerrada, la nota sobrevive al reinicio, una nota inválida no se guarda, escrituras con versión vieja se rechazan |
+| Concurrencia | Conflicto tablet/mesa se conserva para elegir, la tablet se bloquea mientras la mesa carga su nota, fusión de cambios sin perder notas |
+| Seguridad | Mesa remota exige PIN y HTTPS, cambio de PIN cierra sesiones, fuerza bruta frenada, host ajeno rechazado, la tablet no accede a la administración, el juez no ve notas ajenas, CA firma solo IPs privadas |
+| Cálculo | Total ponderado, descarte máx/mín, empates (1, 1, 3), desempate técnico, jueces retirados, ranking por categoría |
+| Audio | Fragmentos en orden, nueva toma reemplaza, cola con reintentos, ZIP sin FFmpeg |
+| Excel | Lectura/escritura `.xlsx` sin librerías, plantilla de importación, CSV compatible con Excel |
+| Diagnóstico | Solo registra fallas reales, recupera *panics*, «Verificar todo» |
+
+Además se hizo una **prueba de punta a punta** con el binario compilado: se crearon dos jueces y dos rutinas, un juez calificó desde la vista de tablet (768×1024), confirmó la nota y el ranking de la mesa se actualizó con el total ponderado (77,78 %). Las capturas de arriba y de [`docs/capturas`](docs/capturas) son de esa corrida. GitHub Actions vuelve a correr todas las pruebas en cada push.
+
+![Confirmación de notas](docs/capturas/04-confirmacion-nota.jpg)
+
+## Estado y límites conocidos
+
+- Versión de prueba, usada en red local. **Todavía no se probó en una tablet física ni en Windows real** (el binario de Windows se compila de forma cruzada).
+- El estado se sincroniza por *polling* cada 2 s: simple y robusto en Wi-Fi malo; con cientos de clientes convendría pasar a SSE/WebSocket.
+- El bundle del frontend supera 500 kB (incluye el codificador MP3); se podría dividir con `import()` dinámico.
+
+## Dependencias de terceros
+
+La conversión a MP3 usa `@breezystack/lamejs` (LGPL-3.0), incluida en la página compilada.
